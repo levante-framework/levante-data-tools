@@ -7,8 +7,9 @@ library(here)
 # shared task_code -> task_label/task_category mapping
 source(here("..", "levante-data-meta", "task_info.R"))
 
-scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")$get()
-
+# reads the models and scoring table from the next version, which
+# upload_registry.R filled, and adds its table to it; release once afterwards
+scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")
 scoring_models_table <- scoring_dataset$table("scoring_models:t416")
 scoring_table <- scoring_models_table$to_tibble()
 
@@ -74,14 +75,8 @@ scoring_group_params_tbl <- scoring_table_distinct |>
 
 group_parameters <- scoring_group_params_tbl |>
   left_join(task_info) |>
-  select(task_category, task_label, task_id, task_code, everything()) |>
-  mutate(model_registry = scoring_dataset$properties$scopedReference,
-         model_registry_version = scoring_dataset$properties$version$tag)
-
-scoring_dataset <- scoring_dataset$create_next_version(if_not_exists = TRUE)
+  select(task_category, task_label, task_id, task_code, everything())
 
 group_params_table <- scoring_dataset$table("group_parameters:1yy8")
 group_params_table$update(upload_merge_strategy = "replace")
 group_params_table$upload("group_parameters")$create(group_parameters, if_not_exists = FALSE, rename_on_conflict = TRUE)
-
-scoring_dataset$release()

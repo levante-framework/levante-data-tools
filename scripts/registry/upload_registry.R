@@ -40,4 +40,6 @@ regfiles <- map(selected_files, \(f) list(name = f, path = file.path(regdir, f))
 # delete existing files in GUI first, no file delete API call
 registry_table$add_files(files = regfiles)
 
-scoring_dataset$release()
+# not released here: update_registry_params.R and
+# update_registry_group_params.R add their tables to the same next version,
+# which is then released once (see README)

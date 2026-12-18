@@ -99,7 +99,15 @@ Rscript registry/update_registry_group_params.R
 ```
 
 ```
-# sync table levante_metadata_scoring.item_parameters *to* Airtable
+The upload and the two parameter scripts all write to the next version of
+levante_metadata_scoring and don't release it, so the models, scoring table and
+parameters are released together as one version. After the last of them,
+review the next version and release it (in the Redivis GUI, or
+`redivis$organization("levante")$dataset("levante_metadata_scoring:e97h", version = "next")$release()`).
+
+```
+# sync table levante_metadata_scoring.item_parameters *to* Airtable, tagging
+# each row with the released version it comes from; run after the release
 Rscript registry/update_corpus_params.R
 ```
 

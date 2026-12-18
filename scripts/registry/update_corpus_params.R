@@ -7,8 +7,11 @@ library(glue)
 library(forcats)
 library(rairtable)
 
-scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")
-scoring_params_tbl <- scoring_dataset$table("item_parameters:4cvk")$to_tibble()
+scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")$get()
+# tag each row with the released version it comes from (the version holding
+# the models and their parameters)
+scoring_params_tbl <- scoring_dataset$table("item_parameters:4cvk")$to_tibble() |>
+  mutate(model_registry_version = scoring_dataset$properties$version$tag)
 
 params <- scoring_params_tbl |>
   select(item_uid, difficulty, discrimination, n_responses, itemtype,
