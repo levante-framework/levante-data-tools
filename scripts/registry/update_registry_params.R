@@ -1,4 +1,5 @@
 library(tidyverse)
+library(redivis)
 library(glue)
 library(levantemodels)
 library(here)
@@ -68,6 +69,7 @@ item_metadata <- corpus |>
 item_parameters <- scoring_params_tbl |>
   # rename(n_factors = nfact, model_registry = redivis_source) |>
   mutate(item_uid_join = item_uid |>
+           str_remove("_v2_[0-9]+ms") |>
            str_remove("_start|_stay|_switch") |>
            str_remove("_[0-9]m[0-9]n") |>
            str_replace("(?<=sds_same_).*", "same") |>
