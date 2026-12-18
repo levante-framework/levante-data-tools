@@ -68,7 +68,13 @@ Rscript scripts/sync_table/sync_table.R item_mapping_trials
 Scripts to perform various operations related to the model registry.
 
 ```
-# upload local model registry to levante_metadata_scoring model_registry folder
+# sanitize the model records of the registry being released (drop their
+# calibration data)
+Rscript registry/sanitize_registry.R
+
+# upload the model records selected by the scoring table (one row per task x
+# language) to the levante_metadata_scoring model_registry folder; sync the
+# scoring table first. the full registry is kept in levante_metadata_calibration.
 # note: no redivis API call for deleting files, so need to first manually delete
 # all existing files in the model_registry folder
 Rscript registry/upload_registry.R

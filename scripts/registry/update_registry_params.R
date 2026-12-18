@@ -15,7 +15,7 @@ registry_dir <- scoring_dataset$table("model_registry:rqwv")$to_directory()
 registry_tbl <- scoring_dataset$table("model_registry:rqwv")$to_tibble()
 registry_df <- registry_tbl |> select(file_name, file_id, added_at)
 
-scoring_table_distinct <- scoring_table |> select(-dataset) |> distinct()
+scoring_table_distinct <- scoring_table |> select(-language) |> distinct()
 scoring_specs <- scoring_table_distinct |> as.list() |> transpose()
 
 scoring_files <- scoring_specs |> map(model_spec_filename)
