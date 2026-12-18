@@ -1,3 +1,8 @@
+library(purrr)
+library(dplyr)
+library(tidyr)
+library(stringr)
+
 list_processed_datasets <- \() {
   # list of levante dataset names
   org <- redivis::redivis$organization("levante")
@@ -20,6 +25,7 @@ list_processed_datasets <- \() {
   
   # add special case levante-data-pilots to processed dataset names
   proc_names <- c("levante-data-pilots", processed_ds$name)
+  proc_names
 }
 
 list_raw_datasets <- \() {
@@ -43,4 +49,5 @@ list_raw_datasets <- \() {
   
   # add special case levante-data-pilots to processed dataset names
   raw_names <- c("levante-data-pilots-raw", raw_ds$name)
+  raw_names
 }
