@@ -82,8 +82,7 @@ Rscript registry/upload_registry.R
 
 ```
 # internally synchronize levante_metadata_scoring by extracting parameters from
-# the model files in the model_registry folder that are referenced in the
-# levante_metadata_scoring.scoring_models table,
+# the model files in the model_registry folder (the scoring models),
 # plus adding item metadata from table levante_metadata_items.corpus_items,
 # and updating table levante_metadata_scoring.item_parameters
 Rscript registry/update_registry_params.R

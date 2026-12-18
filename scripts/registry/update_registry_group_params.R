@@ -4,25 +4,29 @@ library(glue)
 library(levantemodels)
 library(here)
 
-# shared task_code -> task_label/task_category mapping
+# shared task_code -> task_id/task_label/task_category mapping
 source(here("..", "levante-data-meta", "task_info.R"))
 
-# reads the models and scoring table from the next version, which
-# upload_registry.R filled, and adds its table to it; release once afterwards
+# reads the models from the next version, which upload_registry.R filled with
+# the scoring models (and only those), and adds its table to it; release once
+# afterwards
 scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")
-scoring_models_table <- scoring_dataset$table("scoring_models:t416")
-scoring_table <- scoring_models_table$to_tibble()
+scoring_dataset <- scoring_dataset$create_next_version(if_not_exists = TRUE)
 
 registry_dir <- scoring_dataset$table("model_registry:rqwv")$to_directory()
 registry_tbl <- scoring_dataset$table("model_registry:rqwv")$to_tibble()
-registry_df <- registry_tbl |> select(file_name, file_id, added_at)
 
-scoring_table_distinct <- scoring_table |> select(-language) |> distinct()
-scoring_specs <- scoring_table_distinct |> as.list() |> transpose()
+# model spec from each file's path in the registry,
+# {task}/{model_set}/{subset}/{task}_{itemtype}_{nfact}[_{invariance}].rds
+registry_mods <- registry_tbl |>
+  select(file_name, file_id, added_at) |>
+  mutate(spec = str_match(file_name, "^([^/]+)/([^/]+)/([^/]+)/[^_/]+_([^_]+)_([^_]+)(?:_([^_]+))?\\.rds$")) |>
+  mutate(item_task = spec[, 2], model_set = spec[, 3], subset = spec[, 4],
+         itemtype = spec[, 5], nfact = spec[, 6], invariance = spec[, 7]) |>
+  select(-spec)
+stopifnot("registry has files not named by model spec" = !anyNA(registry_mods$item_task))
 
-scoring_files <- scoring_specs |> map(model_spec_filename)
-scoring_table_distinct$file_name <- unlist(scoring_files)
-scoring_mods <- scoring_files |>
+registry_recs <- registry_mods$file_name |>
   map(\(mod_filename) get_registry_file(mod_filename, registry_dir))
 
 # group-level parameters: the latent distribution of each group, i.e. the
@@ -56,14 +60,11 @@ mod_group_coefs <- \(mod_rec) {
     mutate(model_n_runs = sum(run_counts(mod_rec)$n_runs))
 }
 
-scoring_group_params <- map(scoring_mods, mod_group_coefs)
-
-scoring_table_distinct$group_params <- scoring_group_params
+registry_mods$group_params <- map(registry_recs, mod_group_coefs)
 # unnest drops the NULL entries, i.e. the single-group models
-scoring_group_params_tbl <- scoring_table_distinct |>
-  left_join(registry_df, by = "file_name") |>
+scoring_group_params_tbl <- registry_mods |>
   unnest(group_params) |>
-  select(task_id, task_code = item_task, group,
+  select(task_code = item_task, group,
          group_mean, group_var, group_sd, mean_estimated, var_estimated,
          n_runs, n_responses,
          model_set, subset, itemtype, nfact, invariance, model_n_runs,

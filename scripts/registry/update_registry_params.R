@@ -3,25 +3,29 @@ library(glue)
 library(levantemodels)
 library(here)
 
-# shared task_code -> task_label/task_category mapping
+# shared task_code -> task_id/task_label/task_category mapping
 source(here("..", "levante-data-meta", "task_info.R"))
 
-# reads the models and scoring table from the next version, which
-# upload_registry.R filled, and adds its table to it; release once afterwards
+# reads the models from the next version, which upload_registry.R filled with
+# the scoring models (and only those), and adds its table to it; release once
+# afterwards
 scoring_dataset <- redivis$organization("levante")$dataset("levante_metadata_scoring:e97h")
-scoring_models_table <- scoring_dataset$table("scoring_models:t416")
-scoring_table <- scoring_models_table$to_tibble()
+scoring_dataset <- scoring_dataset$create_next_version(if_not_exists = TRUE)
 
 registry_dir <- scoring_dataset$table("model_registry:rqwv")$to_directory()
 registry_tbl <- scoring_dataset$table("model_registry:rqwv")$to_tibble()
-registry_df <- registry_tbl |> select(file_name, file_id, added_at)
 
-scoring_table_distinct <- scoring_table |> select(-language) |> distinct()
-scoring_specs <- scoring_table_distinct |> as.list() |> transpose()
+# model spec from each file's path in the registry,
+# {task}/{model_set}/{subset}/{task}_{itemtype}_{nfact}[_{invariance}].rds
+registry_mods <- registry_tbl |>
+  select(file_name, file_id, added_at) |>
+  mutate(spec = str_match(file_name, "^([^/]+)/([^/]+)/([^/]+)/[^_/]+_([^_]+)_([^_]+)(?:_([^_]+))?\\.rds$")) |>
+  mutate(item_task = spec[, 2], model_set = spec[, 3], subset = spec[, 4],
+         itemtype = spec[, 5], nfact = spec[, 6], invariance = spec[, 7]) |>
+  select(-spec)
+stopifnot("registry has files not named by model spec" = !anyNA(registry_mods$item_task))
 
-scoring_files <- scoring_specs |> map(model_spec_filename)
-scoring_table_distinct$file_name <- unlist(scoring_files)
-scoring_mods <- scoring_files |>
+registry_recs <- registry_mods$file_name |>
   map(\(mod_filename) get_registry_file(mod_filename, registry_dir))
 
 mod_coefs <- \(mod_rec, item_sep = "-") {
@@ -44,13 +48,10 @@ mod_coefs <- \(mod_rec, item_sep = "-") {
     mutate(model_n_runs = sum(run_counts(mod_rec)$n_runs))
 }
 
-scoring_params <- map(scoring_mods, mod_coefs)
-
-scoring_table_distinct$params <- scoring_params
-scoring_params_tbl <- scoring_table_distinct |>
-  left_join(registry_df, by = "file_name") |>
+registry_mods$params <- map(registry_recs, mod_coefs)
+scoring_params_tbl <- registry_mods |>
   unnest(params) |>
-  select(task_id, task_code = item_task, item_uid, n_responses,
+  select(task_code = item_task, item_uid, n_responses,
          difficulty, discrimination = a1, guessing = g,
          model_set, subset, itemtype, nfact, invariance, model_n_runs,
          file_name, file_id, added_at) |>
