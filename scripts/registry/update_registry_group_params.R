@@ -4,7 +4,7 @@ library(glue)
 library(levantemodels)
 library(here)
 
-# shared task_code -> task_id/task_label/task_category mapping
+# shared task_code -> task_label/task_category (task_info) and task_id (task_ids)
 source(here("..", "levante-data-meta", "task_info.R"))
 
 # reads the models from the next version, which upload_registry.R filled with
@@ -75,7 +75,8 @@ scoring_group_params_tbl <- registry_mods |>
   arrange(task_code, group)
 
 group_parameters <- scoring_group_params_tbl |>
-  left_join(task_info) |>
+  left_join(task_ids, by = "task_code") |>
+  left_join(task_info, by = "task_code") |>
   select(task_category, task_label, task_id, task_code, everything())
 
 group_params_table <- scoring_dataset$table("group_parameters:1yy8")

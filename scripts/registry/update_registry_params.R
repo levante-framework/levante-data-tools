@@ -3,7 +3,7 @@ library(glue)
 library(levantemodels)
 library(here)
 
-# shared task_code -> task_id/task_label/task_category mapping
+# shared task_code -> task_label/task_category (task_info) and task_id (task_ids)
 source(here("..", "levante-data-meta", "task_info.R"))
 
 # reads the models from the next version, which upload_registry.R filled with
@@ -73,7 +73,8 @@ item_parameters <- scoring_params_tbl |>
            str_replace("(?<=sds_same_).*", "same") |>
            str_remove("story[0-9]+_")) |>
   left_join(item_metadata) |>
-  left_join(task_info) |>
+  left_join(task_ids, by = "task_code") |>
+  left_join(task_info, by = "task_code") |>
   arrange(item_uid) |>
   select(-item_uid_join) |>
   select(task_category, task_label, task_id, task_code, contains("item_"), everything())
