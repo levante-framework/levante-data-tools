@@ -47,7 +47,7 @@ list_raw_datasets <- \() {
   raw_ds <- site_ds |>
     filter(str_detect(other, "-raw$"))
   
-  # add special case levante-data-pilots to processed dataset names
-  raw_names <- c("levante-data-pilots-raw", raw_ds$name)
-  raw_names
+  # # add special case levante-data-pilots to processed dataset names
+  # raw_names <- c("levante-data-pilots-raw", raw_ds$name)
+  raw_names <- raw_ds$name
 }
