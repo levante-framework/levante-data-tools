@@ -4,7 +4,7 @@
   export_fields:
     - "item_task"
     - "task_id"
-    - "dataset"
+    - "language"
     - "model_set"
     - "subset"
     - "itemtype"
@@ -13,8 +13,8 @@
     # - "registry_version"
   target_dataset: levante.levante_metadata_scoring:e97h
   target_table: scoring_models:t416
-  fields_sort: item_task
-  fields_unnest: dataset
+  fields_sort: ["item_task", "language"]
+  fields_unnest: language
   
 - name: corpus_items
   src_base: appe2p0S3xk4DL2qc # LEVANTE item banks

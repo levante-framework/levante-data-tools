@@ -5,8 +5,8 @@ library(levantemodels)
 # sanitized copies of the model registry for public release: model records
 # without their calibration data (see ?levantemodels::sanitize_record), which
 # upload_registry.R can then upload
-regdir <- "../levante-pilots/02_scoring_outputs/model_registry" # in levante-pilots
-outdir <- "../levante-pilots/02_scoring_outputs/model_registry_sanitized"
+regdir <- "../levante-calibration/calibration/stage2b_items/02_scoring_outputs/model_registry" # in levante-calibration
+outdir <- "../levante-calibration/calibration/stage2b_items/02_scoring_outputs/model_registry_sanitized"
 
 regfiles <- list.files(regdir, pattern = "\\.rds$", recursive = TRUE)
 

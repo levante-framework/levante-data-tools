@@ -68,7 +68,13 @@ Rscript scripts/sync_table/sync_table.R item_mapping_trials
 Scripts to perform various operations related to the model registry.
 
 ```
-# upload local model registry to levante_metadata_scoring model_registry folder
+# sanitize the model records of the registry being released (drop their
+# calibration data)
+Rscript registry/sanitize_registry.R
+
+# upload the model records selected by the scoring table (one row per task x
+# language) to the levante_metadata_scoring model_registry folder; sync the
+# scoring table first. the full registry is kept in levante_metadata_calibration.
 # note: no redivis API call for deleting files, so need to first manually delete
 # all existing files in the model_registry folder
 Rscript registry/upload_registry.R
@@ -76,8 +82,7 @@ Rscript registry/upload_registry.R
 
 ```
 # internally synchronize levante_metadata_scoring by extracting parameters from
-# the model files in the model_registry folder that are referenced in the
-# levante_metadata_scoring.scoring_models table,
+# the model files in the model_registry folder (the scoring models),
 # plus adding item metadata from table levante_metadata_items.corpus_items,
 # and updating table levante_metadata_scoring.item_parameters
 Rscript registry/update_registry_params.R
@@ -93,7 +98,15 @@ Rscript registry/update_registry_group_params.R
 ```
 
 ```
-# sync table levante_metadata_scoring.item_parameters *to* Airtable
+The upload and the two parameter scripts all write to the next version of
+levante_metadata_scoring and don't release it, so the models, scoring table and
+parameters are released together as one version. After the last of them,
+review the next version and release it (in the Redivis GUI, or
+`redivis$organization("levante")$dataset("levante_metadata_scoring:e97h", version = "next")$release()`).
+
+```
+# sync table levante_metadata_scoring.item_parameters *to* Airtable, tagging
+# each row with the released version it comes from; run after the release
 Rscript registry/update_corpus_params.R
 ```
 
