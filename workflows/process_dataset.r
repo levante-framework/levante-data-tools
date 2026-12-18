@@ -3,6 +3,9 @@ library(tidyverse)
 library(glue)
 library(assertthat)
 
+# cache metadata tables across notebook sessions
+options(levantemodels.cache_dir = "/out/metadata_cache")
+
 # get reference to notebook's source dataset
 dataset_spec <- notebook_dataset(redivis)
 
@@ -84,22 +87,21 @@ min_rts <- tribble(
 )
 
 resolve_rt <- \(rt_str, rt_numeric) {
-  # if numeric RT exists, use it
-  if (!is.na(rt_numeric)) rt_numeric
-  # if both numeric and string RT are NA, use NA
-  else if (is.na(rt_str)) NA
+  rt_numeric <- as.numeric(rt_numeric)
+  # if numeric RT exists, use it; if both numeric and string RT are NA, use NA;
   # otherwise parse string RT into list and sum its elements
-  else {
-    rt_str |>
-      map(\(r) jsonlite::fromJSON(r, simplifyVector = TRUE)) |>
-      map(unlist) |> map_dbl(sum)
-  }
+  # (only parse trials that need it)
+  to_parse <- is.na(rt_numeric) & !is.na(rt_str)
+  rt_numeric[to_parse] <- rt_str[to_parse] |>
+    map(\(r) jsonlite::fromJSON(r, simplifyVector = TRUE)) |>
+    map(unlist) |> map_dbl(sum)
+  rt_numeric
 }
 
 # code RTs for trials with multiple sub-trial RTs (as sum)
 trial_data_rt <- trial_data_subset |>
   mutate(rt = str_replace_all(rt, "'", '"')) |>
-  mutate(rt_numeric =  map2_dbl(rt, rt_numeric, resolve_rt) |> na_if(0))
+  mutate(rt_numeric = resolve_rt(rt, rt_numeric) |> na_if(0))
 
 # filter out trials with too slow/fast RTs
 # new RT filtering (fast set by task, slow set to 60s)
@@ -162,13 +164,17 @@ task_trials <- trial_data_coded |>
   left_join(task_runs)
 
 # prevent errors from stopping iteration
-safe_score <- safely(score)
+# safe_score <- safely(score)
+
 # score each task x dataset set of trials
 task_scores <- task_trials |>
-  mutate(score_output = pmap(list(item_task, dataset, trials, runs),
-                             partial(safe_score, scoring_table = scoring_table,
-                                     registry_dir = registry_dir)),
-         scores = map(score_output, \(s) s$result))
+  mutate(scores = pmap(list(item_task, dataset, trials, runs),
+                       partial(score, scoring_table = scoring_table,
+                               registry_dir = registry_dir)))
+  # mutate(score_output = pmap(list(item_task, dataset, trials, runs),
+  #                            partial(safe_score, scoring_table = scoring_table,
+  #                                    registry_dir = registry_dir)),
+  #        scores = map(score_output, \(s) s$result))
 
 # flatten scores (if none use run_id from runs)
 scores <- task_scores |>
@@ -218,21 +224,53 @@ out_ds <- redivis$organization("levante")$dataset(out_name)
 # increment version to "next" if necessary
 out_ds_next <- out_ds$create_next_version(if_not_exists = TRUE)
 
-# given dataset, table name, and data, uploads data to table in dataset
+# # given dataset, table name, and data, uploads data to table in dataset
+# sync_table <- \(out_ds, table_name, df) {
+#   if (is.null(df)) return()
+#   out_table <- out_ds$table(table_name)
+#   if (!out_table$exists()) out_table$create()
+#   out_table$update(upload_merge_strategy = "replace")
+#   out_table$upload(table_name)$create(df, if_not_exists = FALSE, replace_on_conflict = TRUE)
+# }
+
+# given dataset, table name, and data, starts uploading data to table in dataset
+# (without waiting for Redivis to finish processing the upload)
 sync_table <- \(out_ds, table_name, df) {
   if (is.null(df)) return()
   out_table <- out_ds$table(table_name)
   if (!out_table$exists()) out_table$create()
   out_table$update(upload_merge_strategy = "replace")
-  out_table$upload(table_name)$create(df, if_not_exists = FALSE, replace_on_conflict = TRUE)
+  out_table$upload(table_name)$create(df, if_not_exists = FALSE,
+                                      replace_on_conflict = TRUE,
+                                      wait_for_finish = FALSE)
 }
 
-# sync output tables
-sync_table(out_ds_next, "trials", trial_data_out)
-sync_table(out_ds_next, "scores", runs_scored)
-sync_table(out_ds_next, "participants", participants)
-sync_table(out_ds_next, "surveys", survey_data)
-sync_table(out_ds_next, "items", items)
+# start uploads of output tables, so that Redivis processes them concurrently
+# (trials first, since it takes the longest to process)
+uploads <- list(
+  trials = sync_table(out_ds_next, "trials", trial_data_out),
+  scores = sync_table(out_ds_next, "scores", runs_scored),
+  participants = sync_table(out_ds_next, "participants", participants),
+  surveys = sync_table(out_ds_next, "surveys", survey_data),
+  items = sync_table(out_ds_next, "items", items)
+) |> compact()
+
+# wait for all uploads to finish processing
+repeat {
+  status <- map_chr(uploads, \(u) {
+    u$get()
+    u$properties$status
+  })
+  if (all(status %in% c("completed", "failed"))) break
+  Sys.sleep(2)
+}
+
+# fail if any upload failed
+failed <- names(status)[status == "failed"]
+if (length(failed) > 0) {
+  errors <- map_chr(uploads[failed], \(u) u$properties$errorMessage %||% "unknown error")
+  stop(glue("Upload failed for table(s): {paste(failed, ': ', errors, collapse = '; ')}"))
+}
 
 # sync_table(out_ds_next, "trials", trial_data_out)
 # sync_table(out_ds_next, "scores", runs_scored)
